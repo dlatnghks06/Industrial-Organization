@@ -13,6 +13,7 @@ project-root/
 ├── app.js                      # 탭 전환, 데이터 로드, 도달 범위, 배율 실험, CSV 내보내기
 ├── worker.js                   # 백그라운드 Python(Pyodide) 연산 스레드
 ├── model.py                    # 분류 체계 자동 인식, 항등식 검증, 연쇄효과 및 행렬 연산
+├── .nojekyll                   # GitHub Pages Jekyll 빌드 비활성화 파일
 ├── README.md                   # 사용법 및 분석 방법 안내서
 └── data/                       # 한국은행 산업연관표 엑셀(.xlsx) 배치 폴더
     ├── io-2023-basic.xlsx      # 기본부문 (380부문)
