@@ -1,11 +1,11 @@
 const $=id=>document.getElementById(id);
 const fmt=x=>Number(x).toLocaleString('ko-KR',{maximumFractionDigits:3});
-let worker, nextId=0, requests=new Map(), sectors=[], rowChoices=[], cells=[], basket=[], result=null;
+let worker, nextId=0, requests=new Map(), sectors=[], rowChoices=[], cells=[], basket=[], result=null, sweepResults=[];
 function text(tag,value){const e=document.createElement(tag);e.textContent=value;return e;}
 function call(type,payload){return new Promise((resolve,reject)=>{const id=++nextId;requests.set(id,{resolve,reject});worker.postMessage({id,type,payload});});}
 function startWorker(){worker=new Worker('./worker.js');worker.onmessage=({data:d})=>{if(d.type==='status'){$('status').textContent=d.text;return;}const p=requests.get(d.id);if(!p)return;requests.delete(d.id);d.ok?p.resolve(d.result):p.reject(Error(d.error));};worker.onerror=e=>{for(const p of requests.values())p.reject(Error(e.message||'Worker 실행 오류'));requests.clear();};}
 function options(el,list){el.replaceChildren(...list.map(x=>{const o=document.createElement('option');o.value=x.code;o.textContent=x.code+' '+x.name;return o;}));}
-function invalidate(){result=null;$('results').hidden=true;}
+function invalidate(){result=null;sweepResults=[];$('results').hidden=true;$('sweep-rows').replaceChildren();$('sweep-status').textContent='';$('download-sweep').disabled=true;}
 async function load(buffer){
  invalidate();basket=[];renderBasket();
  for(const id of ['sheet','row','sector','add','run','row-search','col-search','sector-search','amount'])$(id).disabled=true;
@@ -28,9 +28,87 @@ function renderBasket(){$('basket').replaceChildren(...basket.map((s,i)=>{const 
 $('scenario').onsubmit=e=>{e.preventDefault();const amount=Number($('amount').value),s=sectors.find(s=>s.code===$('sector').value);if(!s||!Number.isFinite(amount)||amount<=0){$('sim-status').textContent='산업과 양의 증가액을 확인하세요.';return;}basket.push({...s,amount});invalidate();renderBasket();};
 $('clear').onclick=()=>{basket=[];invalidate();renderBasket();};
 $('run').onclick=async()=>{if(!basket.length){$('sim-status').textContent='시나리오를 먼저 추가하세요.';return;}const snapshot=basket.map(s=>({...s}));$('run').disabled=true;$('sim-status').textContent='계산 중…';try{const r=await call('simulate',snapshot);if(JSON.stringify(snapshot)!==JSON.stringify(basket)){$('sim-status').textContent='입력이 변경되었습니다. 다시 계산하세요.';return;}result=r;renderResult();$('sim-status').textContent='계산 완료. 아래 결과는 현재 시나리오에 대응합니다.';}catch(e){invalidate();$('sim-status').textContent='계산 실패: '+e.message;}finally{$('run').disabled=false;}};
-function renderResult(){$('results').hidden=false;$('cards').replaceChildren(...[['수요 증가액',result.demand],['생산유발액',result.production],['수입유발액',result.imports],['부가가치유발액',result.valueAdded]].map(([title,v])=>{const d=text('div',title);d.className='card';d.append(text('strong',fmt(v)),text('span','백만원'));return d;}));const max=Math.max(...result.rows.map(r=>r.production),1);$('bars').replaceChildren(...result.rows.slice(0,15).map(r=>{const d=text('div',r.name+' · '+fmt(r.production)+'백만원');d.className='bar';const t=document.createElement('div');t.className='track';const f=document.createElement('div');f.className='fill';f.style.width=Math.max(0,r.production/max*100)+'%';t.append(f);d.append(t);return d;}));$('result-rows').replaceChildren(...result.rows.map(r=>{const tr=document.createElement('tr');[r.code,r.name,fmt(r.production),fmt(r.imports),fmt(r.valueAdded)].forEach(v=>tr.append(text('td',v)));return tr;}));}
+
+function renderReach(res){
+ const threshold=Math.max(0,Number($('reach-threshold')?.value)||0);
+ const aboveCount=res.rows.filter(r=>r.production>=threshold).length;
+ const totalProd=res.production||1;
+ let cum=0;
+ const milestones=[0.5,0.8,0.9,1.0];
+ let mIdx=0;
+ const milestoneRows=[];
+ for(let i=0;i<res.rows.length;i++){
+  cum+=res.rows[i].production;
+  const share=cum/totalProd;
+  while(mIdx<milestones.length&&share>=milestones[mIdx]){
+   milestoneRows.push({
+    label:`누적 ${Math.round(milestones[mIdx]*100)}% 도달`,
+    count:i+1,
+    cumProd:cum,
+    lastSector:`${res.rows[i].code} ${res.rows[i].name}`
+   });
+   mIdx++;
+  }
+ }
+ $('reach-summary').textContent=`전체 ${res.rows.length}개 부문 중 생산유발액 ${fmt(threshold)}백만원 이상 도달 산업은 ${aboveCount}개입니다.`;
+ $('reach-rows').replaceChildren(...milestoneRows.map(m=>{
+  const tr=document.createElement('tr');
+  [m.label,`${m.count}개 (${((m.count/res.rows.length)*100).toFixed(1)}%)`,fmt(m.cumProd),m.lastSector].forEach(v=>tr.append(text('td',v)));
+  return tr;
+ }));
+}
+
+function renderResult(){
+ $('results').hidden=false;
+ $('cards').replaceChildren(...[['수요 증가액',result.demand],['생산유발액',result.production],['수입유발액',result.imports],['부가가치유발액',result.valueAdded]].map(([title,v])=>{const d=text('div',title);d.className='card';d.append(text('strong',fmt(v)),text('span','백만원'));return d;}));
+ renderReach(result);
+ $('run-sweep').disabled=false;
+ const max=Math.max(...result.rows.map(r=>r.production),1);
+ $('bars').replaceChildren(...result.rows.slice(0,15).map(r=>{const d=text('div',r.name+' · '+fmt(r.production)+'백만원');d.className='bar';const t=document.createElement('div');t.className='track';const f=document.createElement('div');f.className='fill';f.style.width=Math.max(0,r.production/max*100)+'%';t.append(f);d.append(t);return d;}));
+ $('result-rows').replaceChildren(...result.rows.map(r=>{const tr=document.createElement('tr');[r.code,r.name,fmt(r.production),fmt(r.imports),fmt(r.valueAdded)].forEach(v=>tr.append(text('td',v)));return tr;}));
+}
+
+$('reach-threshold').oninput=()=>{if(result)renderReach(result);};
+
+$('run-sweep').onclick=async()=>{
+ if(!basket.length){$('sweep-status').textContent='먼저 시나리오를 추가하세요.';return;}
+ const minMult=Number($('sweep-min').value);
+ const maxMult=Number($('sweep-max').value);
+ const steps=Math.max(2,Math.min(20,parseInt($('sweep-steps').value,10)||5));
+ const threshold=Math.max(0,Number($('reach-threshold').value)||0);
+ if(!Number.isFinite(minMult)||!Number.isFinite(maxMult)||minMult<=0||maxMult<minMult){
+  $('sweep-status').textContent='시작 배율은 0보다 크고 종료 배율 이상이어야 합니다.';
+  return;
+ }
+ $('run-sweep').disabled=true;
+ $('sweep-status').textContent='충격량 변화 실험 계산 중…';
+ sweepResults=[];
+ try{
+  for(let i=0;i<steps;i++){
+   const ratio=steps===1?1:i/(steps-1);
+   const mult=Number((minMult+(maxMult-minMult)*ratio).toFixed(4));
+   const scaledBasket=basket.map(s=>({...s,amount:s.amount*mult}));
+   const r=await call('simulate',scaledBasket);
+   const aboveCount=r.rows.filter(row=>row.production>=threshold).length;
+   sweepResults.push({mult,demand:r.demand,production:r.production,imports:r.imports,valueAdded:r.valueAdded,aboveCount});
+  }
+  $('sweep-rows').replaceChildren(...sweepResults.map(row=>{
+   const tr=document.createElement('tr');
+   [`${row.mult}배`,fmt(row.demand),fmt(row.production),fmt(row.imports),fmt(row.valueAdded),`${row.aboveCount}개`].forEach(v=>tr.append(text('td',v)));
+   return tr;
+  }));
+  $('download-sweep').disabled=false;
+  $('sweep-status').textContent=`${steps}단계 충격량 실험 완료. 표와 CSV로 보고서에 활용할 수 있습니다.`;
+ }catch(e){
+  $('sweep-status').textContent='실험 실패: '+e.message;
+ }finally{
+  $('run-sweep').disabled=false;
+ }
+};
+
 function csvCell(v){let s=String(v);if(/^[=+@-]/.test(s)&&typeof v!=='number')s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
 $('download').onclick=()=>{if(!result)return;const rows=[['산업코드','산업명','생산유발액_백만원','수입유발액_백만원','부가가치유발액_백만원'],...result.rows.map(r=>[r.code,r.name,r.production,r.imports,r.valueAdded])];const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='io-2023-results.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('download-sweep').onclick=()=>{if(!sweepResults.length)return;const rows=[['배율','수요증가액_백만원','생산유발액_백만원','수입유발액_백만원','부가가치유발액_백만원','기준선초과_산업수'],...sweepResults.map(r=>[r.mult,r.demand,r.production,r.imports,r.valueAdded,r.aboveCount])];const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='io-shock-sweep.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 
 async function loadDefaultWorkbook(){
  try {
