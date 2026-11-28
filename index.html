@@ -3,191 +3,253 @@
 <head>
   <meta charset="utf-8"/>
   <meta content="width=device-width,initial-scale=1" name="viewport"/>
-  <title>2023 산업연관표 통합 분석 및 충격 실험 웹앱</title>
+  <title>2023 산업연관표 분석 및 충격 실험 워크벤치</title>
   <link href="./style.css" rel="stylesheet"/>
   <script defer="" src="./app.js"></script>
 </head>
 <body>
-<header>
-  <p>2023 · 생산자가격 · 대분류·중분류·소분류·기본부문 통합 지원</p>
-  <h1>산업연관표 분석 및 충격 실험 웹앱</h1>
-  <p>분류 체계별 원자료 탐색, 전·후방 연쇄효과 분석, 수요충격 시뮬레이션 및 파급 도달 범위 실험</p>
-</header>
-<nav aria-label="주요 메뉴">
-  <a href="#loader-panel">0. 자료 불러오기</a>
-  <a href="#explorer">1. 원자료 탐색</a>
-  <a href="#linkage">2. 연쇄효과(영향력·감응도)</a>
-  <a href="#simulation">3. 수요충격 및 배율 실험</a>
-</nav>
-<main>
-  <section id="loader-panel">
-    <div class="section-heading">
-      <h2>0. 산업연관표 자료 선택 및 불러오기</h2>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="badge">2023 IO ANALYTICS</span>
+      <h1>산업연관표<br/>충격 실험실</h1>
+      <p>생산자가격 · 대·중·소·기본부문 통합</p>
     </div>
-    <p class="note">기본부문(380), 소분류(165), 중분류(83), 대분류(33) 투입산출표를 모두 지원합니다. 서버에 배치된 표준 파일을 선택하거나 로컬 PC의 엑셀(.xlsx) 파일을 직접 업로드하세요.</p>
-    <div class="grid-2">
-      <div>
-        <label>표준 배포 파일 선택 (<code>./data/</code> 폴더)
-          <select id="preset-select">
-            <option value="./data/io-2023-basic.xlsx">기본부문 (380부문) — io-2023-basic.xlsx</option>
-            <option value="./data/io-2023-small.xlsx">소분류 (165부문) — io-2023-small.xlsx</option>
-            <option value="./data/io-2023-medium.xlsx">중분류 (83부문) — io-2023-medium.xlsx</option>
-            <option value="./data/io-2023-large.xlsx">대분류 (33부문) — io-2023-large.xlsx</option>
-            <option value="./data/io-2023.xlsx">기본 기본부문 파일 — io-2023.xlsx</option>
-          </select>
-        </label>
-        <button id="load-preset" type="button">선택한 표준 자료 불러오기</button>
-      </div>
-      <div>
-        <label>또는 내 PC의 엑셀 파일 직접 업로드 (.xlsx)
-          <input accept=".xlsx" id="file-upload" type="file"/>
-        </label>
-        <button id="load-file" type="button">업로드 파일 분석 시작</button>
-      </div>
+
+    <div class="sidebar-box">
+      <label for="preset-select">분류 체계 데이터 선택</label>
+      <select id="preset-select">
+        <option value="./data/io-2023-basic.xlsx">기본부문 (380부문)</option>
+        <option value="./data/io-2023-small.xlsx">소분류 (165부문)</option>
+        <option value="./data/io-2023-medium.xlsx">중분류 (83부문)</option>
+        <option value="./data/io-2023-large.xlsx">대분류 (33부문)</option>
+        <option value="./data/io-2023.xlsx">기본 기본부문 (io-2023.xlsx)</option>
+      </select>
+      <button class="btn-primary full-width" id="load-preset" type="button">자료 불러오기</button>
     </div>
-    <div class="loading-status" style="margin-top:16px;margin-bottom:0;">
-      <p id="status" role="status">자료를 선택한 뒤 불러오기 버튼을 눌러주세요.</p>
+
+    <nav aria-label="분석 메뉴" class="side-nav">
+      <button class="nav-btn active" data-target="panel-explorer" type="button">01. 원자료 시트 탐색</button>
+      <button class="nav-btn" data-target="panel-linkage" type="button">02. 전·후방 연쇄효과</button>
+      <button class="nav-btn" data-target="panel-simulation" type="button">03. 수요충격 및 배율 실험</button>
+    </nav>
+
+    <div class="status-panel">
+      <div class="status-dot-row">
+        <span class="dot" id="status-dot"></span>
+        <span id="status" role="status">자료를 선택하고 불러오세요.</span>
+      </div>
       <details>
-        <summary>계수 항등식 검증 및 부문 인식 결과</summary>
-        <pre id="validation">아직 자료를 불러오지 않았습니다.</pre>
+        <summary>계수 항등식 검증 로그</summary>
+        <pre id="validation">대기 중...</pre>
       </details>
     </div>
-  </section>
+  </aside>
 
-  <section id="explorer">
-    <div class="section-heading">
-      <h2>1. 원자료 탐색 (시트·행·열 조회)</h2>
-    </div>
-    <p>선택한 시트와 행(산업 부문, 부가가치 항목, 합계·분석지표)이 각 열과 어떻게 연결되는지 조회합니다.</p>
-    <div class="grid-3">
-      <label>시트 선택<select disabled="" id="sheet"></select></label>
-      <label>행 이름/코드 검색<input disabled="" id="row-search" placeholder="예: 자동차, 부가가치, 9690"/></label>
-      <label>행 선택<select disabled="" id="row"></select></label>
-    </div>
-    <p class="unit-badge" id="unit">단위: 자료 로드 후 자동 표시</p>
-    <label>열 이름/코드 검색<input disabled="" id="col-search" placeholder="열 이름 또는 코드 입력"/></label>
-    <div class="scroll">
-      <table>
-        <caption id="explore-caption">자료를 불러온 후 표시됩니다.</caption>
-        <thead><tr><th>열 코드</th><th>열 이름</th><th>원자료 값</th></tr></thead>
-        <tbody id="cells"></tbody>
-      </table>
-    </div>
-    <p class="note">단위 안내: 거래표(금액표)는 <strong>백만원</strong>, 투입계수·유발계수는 <strong>무차원 계수(단위당 유발액)</strong>, 구성비는 <strong>비율(0~1 또는 %)</strong>입니다. 요약 행은 행 명칭을 확인하세요.</p>
-  </section>
-
-  <section id="linkage">
-    <div class="section-heading">
-      <h2>2. 산업별 전·후방 연쇄효과 (영향력계수 · 감응도계수)</h2>
-      <button disabled="" id="download-linkage" type="button">연쇄효과 CSV 다운로드</button>
-    </div>
-    <p class="note">생산유발계수 행렬($L$)을 기반으로 각 산업의 상대적 파급력(영향력계수, 후방연쇄)과 타 산업 수요 변동에 대한 민감도(감응도계수, 전방연쇄)를 산출합니다. (기준 평균 = 1.000, 무차원 지수)</p>
-    <label>연쇄효과 산업 검색<input disabled="" id="linkage-search" placeholder="산업 코드 또는 이름 검색"/></label>
-    <div class="scroll">
-      <table>
-        <caption>산업별 영향력계수 및 감응도계수 (단위: 지수, 평균=1.000)</caption>
-        <thead>
-          <tr>
-            <th>코드</th>
-            <th>산업명</th>
-            <th>영향력계수 (후방)</th>
-            <th>감응도계수 (전방)</th>
-            <th>유형 분류</th>
-          </tr>
-        </thead>
-        <tbody id="linkage-rows"></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section id="simulation">
-    <h2>3. 국내 생산물 최종수요 충격 시뮬레이션 및 배율 실험</h2>
-    <p>수입 완제품 구매를 제외한 국내 생산물 최종수요 증가액(단위: <strong>백만원</strong>)을 입력하세요. 복수 산업을 추가하면 충격이 합산됩니다.</p>
-    <label>산업 검색<input disabled="" id="sector-search" placeholder="산업 이름 또는 코드"/></label>
-    <form id="scenario">
-      <div class="grid-2">
-        <label>대상 산업<select disabled="" id="sector" required=""></select></label>
-        <label>최종수요 증가액 (단위: 백만원)<input disabled="" id="amount" min="0.01" required="" step="any" type="number" value="1000"/></label>
+  <main class="workspace">
+    <!-- 01. 원자료 탐색 -->
+    <section class="panel active" id="panel-explorer">
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">RAW DATA EXPLORER</span>
+          <h2>원자료 시트 및 행·열 구조 탐색</h2>
+        </div>
+        <span class="unit-pill" id="unit">단위: 데이터 로드 후 표시</span>
       </div>
-      <p class="note">참고: 1,000 백만원 = 10억 원. 양(+)의 수요 충격 시나리오를 지원합니다.</p>
-      <button disabled="" id="add">시나리오에 추가</button>
-    </form>
-    <ul id="basket"></ul>
-    <button disabled="" id="run">파급효과 계산</button>
-    <button id="clear" type="button">시나리오 비우기</button>
-    <p id="sim-status" role="status">시나리오를 추가하세요.</p>
 
-    <div hidden="" id="results">
-      <div class="cards" id="cards"></div>
+      <div class="control-grid-3">
+        <label>시트 선택
+          <select disabled="" id="sheet"></select>
+        </label>
+        <label>행 검색 (산업명·코드·지표)
+          <input disabled="" id="row-search" placeholder="예: 자동차, 부가가치, 9690"/>
+        </label>
+        <label>대상 행 선택
+          <select disabled="" id="row"></select>
+        </label>
+      </div>
 
-      <h3>3-1. 충격 파급 도달 범위 및 집중도 요약</h3>
-      <p class="note" id="reach-summary"></p>
-      <div class="scroll">
+      <div class="filter-bar">
+        <label>열 필터링 (열 코드 또는 산업명)
+          <input disabled="" id="col-search" placeholder="열 코드 또는 명칭 입력..."/>
+        </label>
+      </div>
+
+      <div class="table-wrap">
         <table>
-          <caption>누적 생산유발 기여도 기준 도달 부문 수 (내림차순 정렬 기준)</caption>
+          <caption id="explore-caption">자료를 불러온 후 시트 데이터가 표시됩니다.</caption>
           <thead>
             <tr>
-              <th>누적 기여도 기준</th>
-              <th>도달 산업 수 (비중)</th>
-              <th>누적 생산유발액 (백만원)</th>
-              <th>구간 경계 도달 산업</th>
+              <th>열 코드</th>
+              <th>열 명칭</th>
+              <th class="num">원자료 값</th>
             </tr>
           </thead>
-          <tbody id="reach-rows"></tbody>
+          <tbody id="cells"></tbody>
         </table>
       </div>
+      <p class="helper-text">단위 기준: 거래표(금액표) = 백만원 · 투입/유발계수 = 무차원 계수(단위당 유발액) · 구성비 = 비율</p>
+    </section>
 
-      <h3>3-2. 충격량 변화 실험 (배율 스윕)</h3>
-      <p class="note">현재 시나리오를 기준(1.0배)으로 충격 규모를 단계별로 변화시켰을 때 총 유발액 및 기준선 초과 산업 수의 변화를 비교합니다.</p>
-      <div class="grid-4">
-        <label>시작 배율 (배)<input id="sweep-min" min="0.1" step="0.1" type="number" value="0.5"/></label>
-        <label>종료 배율 (배)<input id="sweep-max" min="0.1" step="0.1" type="number" value="3.0"/></label>
-        <label>실험 단계 수 (단계)<input id="sweep-steps" max="20" min="2" step="1" type="number" value="6"/></label>
-        <label>파급 기준선 (백만원)<input id="reach-threshold" min="0" step="10" type="number" value="100"/></label>
-      </div>
-      <button disabled="" id="run-sweep" type="button">충격량 변화 실험 실행</button>
-      <button disabled="" id="download-sweep" type="button">실험 결과 CSV 다운로드</button>
-      <p id="sweep-status" role="status"></p>
-      <div class="scroll">
-        <table>
-          <caption>충격량 변화에 따른 파급효과 추이 (단위: 배, 백만원, 개)</caption>
-          <thead>
-            <tr>
-              <th>충격 배율 (배)</th>
-              <th>수요증가액 (백만원)</th>
-              <th>생산유발액 (백만원)</th>
-              <th>수입유발액 (백만원)</th>
-              <th>부가가치유발액 (백만원)</th>
-              <th>생산유발승수 (배)</th>
-              <th>기준선 초과 산업 (개)</th>
-            </tr>
-          </thead>
-          <tbody id="sweep-rows"></tbody>
-        </table>
+    <!-- 02. 연쇄효과 -->
+    <section class="panel" id="panel-linkage">
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">LINKAGE EFFECTS</span>
+          <h2>산업별 전·후방 연쇄효과 (영향력 · 감응도계수)</h2>
+        </div>
+        <button class="btn-secondary" disabled="" id="download-linkage" type="button">연쇄효과 CSV 저장</button>
       </div>
 
-      <h3>3-3. 생산유발액 상위 15개 산업</h3>
-      <div id="bars"></div>
-      <button id="download" type="button">전체 부문 분석 결과 CSV 다운로드</button>
-      <div class="scroll">
+      <p class="helper-text">생산유발계수 행렬(L)을 기준으로 산출한 상대적 파급력(영향력계수, 후방연쇄)과 타 산업 수요 변동 민감도(감응도계수, 전방연쇄)입니다. (기준 평균 = 1.000, 단위: 지수)</p>
+
+      <div class="filter-bar">
+        <label>산업 검색
+          <input disabled="" id="linkage-search" placeholder="코드 또는 산업명으로 필터링..."/>
+        </label>
+      </div>
+
+      <div class="table-wrap">
         <table>
-          <caption>산업별 유발액 내역 — 단위: 백만원 (생산유발액 내림차순)</caption>
+          <caption>산업별 영향력계수 및 감응도계수 (단위: 무차원 지수, 평균 = 1.000)</caption>
           <thead>
             <tr>
               <th>코드</th>
               <th>산업명</th>
-              <th>생산유발액 (백만원)</th>
-              <th>수입유발액 (백만원)</th>
-              <th>부가가치유발액 (백만원)</th>
-              <th>생산유발 비중 (%)</th>
+              <th class="num">영향력계수 (후방)</th>
+              <th class="num">감응도계수 (전방)</th>
+              <th>산업 유형 분류</th>
             </tr>
           </thead>
-          <tbody id="result-rows"></tbody>
+          <tbody id="linkage-rows"></tbody>
         </table>
       </div>
-    </div>
-  </section>
-</main>
-<footer>브라우저 내 Python(Pyodide) 연산 · 공개 통계 기반 산업연관분석 도구</footer>
+    </section>
+
+    <!-- 03. 수요충격 시뮬레이션 & 배율 실험 -->
+    <section class="panel" id="panel-simulation">
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">DEMAND SHOCK & SWEEP LAB</span>
+          <h2>국내 최종수요 충격 시뮬레이션 및 파급 범위 실험</h2>
+        </div>
+      </div>
+
+      <div class="sim-setup-card">
+        <div class="control-grid-3">
+          <label>산업 필터링
+            <input disabled="" id="sector-search" placeholder="산업명 또는 코드 검색..."/>
+          </label>
+          <form class="inline-form" id="scenario">
+            <label>충격 대상 산업
+              <select disabled="" id="sector" required=""></select>
+            </label>
+            <label>수요 증가액 (단위: 백만원)
+              <input disabled="" id="amount" min="0.01" required="" step="any" type="number" value="1000"/>
+            </label>
+            <div class="form-actions">
+              <button class="btn-primary" disabled="" id="add">시나리오 추가</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="basket-box">
+          <div class="basket-header">
+            <span>구성된 충격 시나리오 목록 (1,000 백만원 = 10억 원)</span>
+            <div>
+              <button class="btn-accent" disabled="" id="run" type="button">파급효과 계산 실행</button>
+              <button class="btn-ghost" id="clear" type="button">목록 초기화</button>
+            </div>
+          </div>
+          <ul id="basket"></ul>
+          <p class="sim-msg" id="sim-status" role="status">분석할 산업과 수요 증가액을 추가하세요.</p>
+        </div>
+      </div>
+
+      <div hidden="" id="results">
+        <div class="kpi-grid" id="cards"></div>
+
+        <div class="sub-block">
+          <div class="sub-header">
+            <h3>A. 충격 파급 도달 범위 및 집중도 요약</h3>
+            <span class="helper-text" id="reach-summary"></span>
+          </div>
+          <div class="table-wrap compact">
+            <table>
+              <caption>누적 생산유발 기여도 구간별 도달 산업 수 (내림차순 기준)</caption>
+              <thead>
+                <tr>
+                  <th>누적 기여도 구간</th>
+                  <th class="num">도달 산업 수 (비중)</th>
+                  <th class="num">누적 생산유발액 (백만원)</th>
+                  <th>구간 경계 도달 산업</th>
+                </tr>
+              </thead>
+              <tbody id="reach-rows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="sub-block">
+          <div class="sub-header">
+            <h3>B. 충격량 변화 실험 (배율 스윕)</h3>
+            <button class="btn-secondary" disabled="" id="download-sweep" type="button">실험 결과 CSV 저장</button>
+          </div>
+          <div class="control-grid-4">
+            <label>시작 배율 (배)<input id="sweep-min" min="0.1" step="0.1" type="number" value="0.5"/></label>
+            <label>종료 배율 (배)<input id="sweep-max" min="0.1" step="0.1" type="number" value="3.0"/></label>
+            <label>실험 단계 (단계)<input id="sweep-steps" max="20" min="2" step="1" type="number" value="6"/></label>
+            <label>파급 기준선 (백만원)<input id="reach-threshold" min="0" step="10" type="number" value="100"/></label>
+          </div>
+          <div style="margin-top:10px;">
+            <button class="btn-primary" disabled="" id="run-sweep" type="button">충격량 변화 실험 실행</button>
+            <span class="sim-msg" id="sweep-status" role="status" style="margin-left:10px;"></span>
+          </div>
+          <div class="table-wrap compact">
+            <table>
+              <caption>충격 규모 변화에 따른 파급효과 추이 (단위: 배, 백만원, 개)</caption>
+              <thead>
+                <tr>
+                  <th class="num">배율 (배)</th>
+                  <th class="num">수요증가액 (백만원)</th>
+                  <th class="num">생산유발액 (백만원)</th>
+                  <th class="num">수입유발액 (백만원)</th>
+                  <th class="num">부가가치유발액 (백만원)</th>
+                  <th class="num">생산유발승수 (배)</th>
+                  <th class="num">기준선 초과 (개)</th>
+                </tr>
+              </thead>
+              <tbody id="sweep-rows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="sub-block">
+          <div class="sub-header">
+            <h3>C. 생산유발액 상위 15개 산업 및 전체 내역</h3>
+            <button class="btn-secondary" id="download" type="button">전체 부문 결과 CSV 저장</button>
+          </div>
+          <div class="bars-box" id="bars"></div>
+          <div class="table-wrap">
+            <table>
+              <caption>산업별 파급효과 상세 내역 — 단위: 백만원 (생산유발액 내림차순)</caption>
+              <thead>
+                <tr>
+                  <th>코드</th>
+                  <th>산업명</th>
+                  <th class="num">생산유발액 (백만원)</th>
+                  <th class="num">수입유발액 (백만원)</th>
+                  <th class="num">부가가치유발액 (백만원)</th>
+                  <th class="num">생산유발 비중 (%)</th>
+                </tr>
+              </thead>
+              <tbody id="result-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
 </body>
 </html>

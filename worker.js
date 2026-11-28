@@ -5,7 +5,7 @@ async function handle({id,type,payload}) {
   try {
     let result;
     if(type==='init') {
-      postMessage({type:'status',text:'Python(Pyodide) 실행 환경 준비 중…'});
+      postMessage({type:'status',text:'Python(Pyodide) 환경 초기화 중…'});
       importScripts(BASE+'pyodide.js');
       py=await loadPyodide({indexURL:BASE});
       await py.loadPackage(['numpy','micropip']);
@@ -13,7 +13,7 @@ async function handle({id,type,payload}) {
       const response=await fetch('./model.py');
       if(!response.ok) throw Error('model.py를 불러올 수 없습니다.');
       await py.runPythonAsync(await response.text());
-      postMessage({type:'status',text:'엑셀 시트 파싱 및 계수 항등식 검증 중…'});
+      postMessage({type:'status',text:'엑셀 파싱 및 계수 항등식 검증 중…'});
       py.globals.set('raw_input',new Uint8Array(payload));
       await py.runPythonAsync('raw_bytes = raw_input.to_py()');
       result=await py.runPythonAsync('initialize(raw_bytes)');

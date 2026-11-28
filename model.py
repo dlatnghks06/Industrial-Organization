@@ -21,7 +21,7 @@ def detect_classification(n):
         83: '중분류 (83부문)',
         33: '대분류 (33부문)'
     }
-    return mapping.get(n, f'사용자 정의 분류 ({n}부문)')
+    return mapping.get(n, f'분류 체계 ({n}부문)')
 
 def is_sector_code(val):
     if val is None:
@@ -58,7 +58,7 @@ def initialize(raw):
     base = book[s_ad]
     codes = [str(c).strip() for c in base[4][2:] if is_sector_code(c)]
     if len(codes) < 2 or len(set(codes)) != len(codes):
-        raise ValueError('유효한 산업 부문 코드를 인식할 수 없습니다. 한국은행 산업연관표 양식인지 확인하세요.')
+        raise ValueError('유효한 산업 부문 코드를 인식할 수 없습니다.')
 
     nm = {str(r[0]).strip(): str(r[1]).strip() for r in base[6:] if r and len(r) > 1 and r[0] is not None}
     names = [nm[c] for c in codes]
@@ -97,7 +97,6 @@ def initialize(raw):
     if not valid:
         raise ValueError('계수 항등식 검증 실패: ' + str(residuals))
 
-    # 전·후방 연쇄효과 (영향력계수, 감응도계수) 산출
     col_sums = L.sum(axis=0)
     row_sums = L.sum(axis=1)
     mean_all = float(L.sum() / n)

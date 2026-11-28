@@ -2,13 +2,31 @@ const $=id=>document.getElementById(id);
 const fmt=x=>Number(x).toLocaleString('ko-KR',{maximumFractionDigits:3});
 let worker, nextId=0, requests=new Map(), sectors=[], linkageData=[], rowChoices=[], cells=[], basket=[], result=null, sweepResults=[];
 
-function text(tag,value){const e=document.createElement(tag);e.textContent=value;return e;}
-function call(type,payload){return new Promise((resolve,reject)=>{const id=++nextId;requests.set(id,{resolve,reject});worker.postMessage({id,type,payload});});}
+function text(tag,value,cls){
+  const e=document.createElement(tag);
+  e.textContent=value;
+  if(cls)e.className=cls;
+  return e;
+}
+
+function setStatus(msg, state='idle'){
+  $('status').textContent=msg;
+  const dot=$('status-dot');
+  dot.className='dot '+(state==='ready'?'ready':state==='loading'?'loading':state==='error'?'error':'');
+}
+
+function call(type,payload){
+  return new Promise((resolve,reject)=>{
+    const id=++nextId;
+    requests.set(id,{resolve,reject});
+    worker.postMessage({id,type,payload});
+  });
+}
 
 function startWorker(){
   worker=new Worker('./worker.js');
   worker.onmessage=({data:d})=>{
-    if(d.type==='status'){$('status').textContent=d.text;return;}
+    if(d.type==='status'){setStatus(d.text,'loading');return;}
     const p=requests.get(d.id);
     if(!p)return;
     requests.delete(d.id);
@@ -38,6 +56,16 @@ function invalidate(){
   $('download-sweep').disabled=true;
 }
 
+// 사이드바 탭 전환
+document.querySelectorAll('.nav-btn').forEach(btn=>{
+  btn.onclick=()=>{
+    document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    $(btn.dataset.target).classList.add('active');
+  };
+});
+
 const toggleIds=['sheet','row','sector','add','run','row-search','col-search','sector-search','amount','linkage-search','download-linkage'];
 
 async function load(buffer, sourceLabel){
@@ -60,16 +88,16 @@ async function load(buffer, sourceLabel){
     $('linkage-search').value='';
     $('sheet').replaceChildren(...info.sheets.map(s=>{const o=text('option',s);o.value=s;return o;}));
     $('validation').textContent=
-      `자료 출처: ${sourceLabel}\n`+
-      `인식된 분류 체계: ${info.classification} (${sectors.length}개 부문)\n`+
-      `계수 항등식 최대 절대 잔차 (허용치 1e-8 미만):\n`+
+      `파일 경로: ${sourceLabel}\n`+
+      `분류 체계: ${info.classification} (${sectors.length}부문)\n`+
+      `항등식 최대 잔차 (< 1e-7):\n`+
       JSON.stringify(info.residuals,null,2);
     for(const id of toggleIds)$(id).disabled=false;
     renderLinkage();
     await explore();
-    $('status').textContent=`준비 완료 · ${info.classification} (${sectors.length}개 부문) · ${info.sheets.length}개 시트 · 계수 검증 통과`;
+    setStatus(`준비 완료 · ${info.classification} · ${info.sheets.length}개 시트`, 'ready');
   }catch(e){
-    $('status').textContent='준비 실패: '+e.message+' — 엑셀 양식이나 파일 경로를 확인하세요.';
+    setStatus('로드 실패: '+e.message, 'error');
   }
 }
 
@@ -82,11 +110,11 @@ async function explore(){
     rowChoices=d.rows;
     filterRows(d.selected);
     cells=d.cells;
-    $('unit').textContent='현재 시트 단위 표기: '+d.unit;
+    $('unit').textContent='시트 단위: '+d.unit;
     $('explore-caption').textContent=$('sheet').value+' / 선택 행: '+d.selected+' '+d.name;
     renderCells();
   }catch(e){
-    $('status').textContent=e.message;
+    setStatus(e.message, 'error');
   }
 }
 
@@ -100,9 +128,11 @@ function renderCells(){
   const q=$('col-search').value.trim();
   $('cells').replaceChildren(...cells.filter(c=>(c.code+' '+c.name).includes(q)).map(c=>{
     const tr=document.createElement('tr');
-    for(const v of [c.code,c.name,c.value===null?'빈 셀':typeof c.value==='number'?fmt(c.value):c.value]){
-      tr.append(text('td',v));
-    }
+    tr.append(
+      text('td',c.code),
+      text('td',c.name),
+      text('td',c.value===null?'빈 셀':typeof c.value==='number'?fmt(c.value):c.value,'num')
+    );
     return tr;
   }));
 }
@@ -118,7 +148,13 @@ function renderLinkage(){
     if(bHigh&&fHigh)category='중간수요적 제조형 (전방↑ 후방↑)';
     else if(bHigh&&!fHigh)category='최종수요적 제조형 (전방↓ 후방↑)';
     else if(!bHigh&&fHigh)category='중간수요적 원시산업형 (전방↑ 후방↓)';
-    [item.code,item.name,item.backward.toFixed(3),item.forward.toFixed(3),category].forEach(v=>tr.append(text('td',v)));
+    tr.append(
+      text('td',item.code),
+      text('td',item.name),
+      text('td',item.backward.toFixed(3),'num'),
+      text('td',item.forward.toFixed(3),'num'),
+      text('td',category)
+    );
     return tr;
   }));
 }
@@ -132,14 +168,14 @@ $('sector-search').oninput=()=>{const q=$('sector-search').value.trim();options(
 
 function renderBasket(){
   $('basket').replaceChildren(...basket.map((s,i)=>{
-    const li=text('li',`${s.code} ${s.name} / ${fmt(s.amount)} 백만원 `);
-    const b=text('button','삭제');
+    const li=text('li',`${s.code} ${s.name} · +${fmt(s.amount)} 백만원`);
+    const b=text('button','제거');
     b.type='button';
     b.onclick=()=>{basket.splice(i,1);invalidate();renderBasket();};
     li.append(b);
     return li;
   }));
-  $('sim-status').textContent=basket.length?`${basket.length}개 산업 충격 입력 준비 완료. [파급효과 계산]을 누르세요.`:'시나리오를 추가하세요.';
+  $('sim-status').textContent=basket.length?`${basket.length}개 산업 충격 입력됨. [파급효과 계산 실행]을 클릭하세요.`:'분석할 산업과 수요 증가액을 추가하세요.';
 }
 
 $('scenario').onsubmit=e=>{
@@ -161,7 +197,7 @@ $('run').onclick=async()=>{
   if(!basket.length){$('sim-status').textContent='시나리오를 먼저 추가하세요.';return;}
   const snapshot=basket.map(s=>({...s}));
   $('run').disabled=true;
-  $('sim-status').textContent='파급효과 계산 중…';
+  $('sim-status').textContent='행렬 연산 수행 중…';
   try{
     const r=await call('simulate',snapshot);
     if(JSON.stringify(snapshot)!==JSON.stringify(basket)){
@@ -170,7 +206,7 @@ $('run').onclick=async()=>{
     }
     result=r;
     renderResult();
-    $('sim-status').textContent='계산 완료. 아래 결과 및 배율 실험 도구를 활용할 수 있습니다.';
+    $('sim-status').textContent='계산 완료. 아래 분석 결과 및 배율 실험 도구를 확인하세요.';
   }catch(e){
     invalidate();
     $('sim-status').textContent='계산 실패: '+e.message;
@@ -201,11 +237,15 @@ function renderReach(res){
     }
   }
   $('reach-summary').textContent=
-    `전체 ${res.rows.length}개 부문 중 생산유발액 ${fmt(threshold)} 백만원 이상 도달 산업은 ${aboveCount}개(${((aboveCount/res.rows.length)*100).toFixed(1)}%)입니다.`;
+    `전체 ${res.rows.length}개 부문 중 생산유발액 ${fmt(threshold)} 백만원 이상 도달 산업: ${aboveCount}개 (${((aboveCount/res.rows.length)*100).toFixed(1)}%)`;
   $('reach-rows').replaceChildren(...milestoneRows.map(m=>{
     const tr=document.createElement('tr');
-    [m.label,`${m.count}개 (${((m.count/res.rows.length)*100).toFixed(1)}%)`,fmt(m.cumProd),m.lastSector]
-      .forEach(v=>tr.append(text('td',v)));
+    tr.append(
+      text('td',m.label),
+      text('td',`${m.count}개 (${((m.count/res.rows.length)*100).toFixed(1)}%)`,'num'),
+      text('td',fmt(m.cumProd),'num'),
+      text('td',m.lastSector)
+    );
     return tr;
   }));
 }
@@ -220,17 +260,16 @@ function renderResult(){
     ['생산유발승수',result.multiplier,'배 (단위당)']
   ];
   $('cards').replaceChildren(...cardSpecs.map(([title,v,unit])=>{
-    const d=text('div',title);
+    const d=document.createElement('div');
     d.className='card';
-    d.append(text('strong',fmt(v)),text('span',unit));
+    d.append(text('div',title,'card-title'),text('strong',fmt(v)),text('span',unit));
     return d;
   }));
   renderReach(result);
   $('run-sweep').disabled=false;
   const max=Math.max(...result.rows.map(r=>r.production),1);
   $('bars').replaceChildren(...result.rows.slice(0,15).map(r=>{
-    const d=text('div',`${r.code} ${r.name} · ${fmt(r.production)} 백만원`);
-    d.className='bar';
+    const d=text('div',`${r.code} ${r.name} · ${fmt(r.production)} 백만원`,'bar');
     const t=document.createElement('div');
     t.className='track';
     const f=document.createElement('div');
@@ -244,7 +283,14 @@ function renderResult(){
   $('result-rows').replaceChildren(...result.rows.map(r=>{
     const tr=document.createElement('tr');
     const share=((r.production/totalProd)*100).toFixed(2)+'%';
-    [r.code,r.name,fmt(r.production),fmt(r.imports),fmt(r.valueAdded),share].forEach(v=>tr.append(text('td',v)));
+    tr.append(
+      text('td',r.code),
+      text('td',r.name),
+      text('td',fmt(r.production),'num'),
+      text('td',fmt(r.imports),'num'),
+      text('td',fmt(r.valueAdded),'num'),
+      text('td',share,'num')
+    );
     return tr;
   }));
 }
@@ -262,7 +308,7 @@ $('run-sweep').onclick=async()=>{
     return;
   }
   $('run-sweep').disabled=true;
-  $('sweep-status').textContent='충격량 변화 실험 계산 중…';
+  $('sweep-status').textContent='배율 구간 반복 계산 중…';
   sweepResults=[];
   try{
     for(let i=0;i<steps;i++){
@@ -283,19 +329,19 @@ $('run-sweep').onclick=async()=>{
     }
     $('sweep-rows').replaceChildren(...sweepResults.map(row=>{
       const tr=document.createElement('tr');
-      [
-        `${row.mult} 배`,
-        fmt(row.demand),
-        fmt(row.production),
-        fmt(row.imports),
-        fmt(row.valueAdded),
-        `${row.multiplier.toFixed(3)} 배`,
-        `${row.aboveCount} 개`
-      ].forEach(v=>tr.append(text('td',v)));
+      tr.append(
+        text('td',`${row.mult} 배`,'num'),
+        text('td',fmt(row.demand),'num'),
+        text('td',fmt(row.production),'num'),
+        text('td',fmt(row.imports),'num'),
+        text('td',fmt(row.valueAdded),'num'),
+        text('td',`${row.multiplier.toFixed(3)} 배`,'num'),
+        text('td',`${row.aboveCount} 개`,'num')
+      );
       return tr;
     }));
     $('download-sweep').disabled=false;
-    $('sweep-status').textContent=`${steps}단계 충격량 변화 실험 완료. 표와 CSV를 보고서에 활용하세요.`;
+    $('sweep-status').textContent=`${steps}단계 충격량 실험 완료.`;
   }catch(e){
     $('sweep-status').textContent='실험 실패: '+e.message;
   }finally{
@@ -346,35 +392,14 @@ $('load-preset').onclick=async()=>{
   btn.disabled=true;
   btn.textContent='불러오는 중…';
   try{
-    $('status').textContent=`표준 엑셀 파일(${path}) 내려받는 중…`;
+    setStatus(`엑셀 파일(${path}) 내려받는 중…`, 'loading');
     const response=await fetch(path);
-    if(!response.ok)throw Error(`파일을 찾을 수 없습니다 (HTTP ${response.status}) — data 폴더에 해당 파일이 있는지 확인하세요.`);
+    if(!response.ok)throw Error(`파일을 찾을 수 없습니다 (HTTP ${response.status})`);
     await load(await response.arrayBuffer(), path);
   }catch(err){
-    $('status').textContent='준비 실패: '+err.message;
+    setStatus('준비 실패: '+err.message, 'error');
   }finally{
     btn.disabled=false;
-    btn.textContent='선택한 표준 자료 불러오기';
-  }
-};
-
-$('load-file').onclick=async()=>{
-  const input=$('file-upload');
-  const file=input.files&&input.files[0];
-  if(!file){
-    $('status').textContent='먼저 로컬 PC에서 .xlsx 엑셀 파일을 선택하세요.';
-    return;
-  }
-  const btn=$('load-file');
-  btn.disabled=true;
-  btn.textContent='파일 분석 중…';
-  try{
-    $('status').textContent=`업로드 파일(${file.name}) 읽는 중…`;
-    await load(await file.arrayBuffer(), `로컬 업로드: ${file.name}`);
-  }catch(err){
-    $('status').textContent='준비 실패: '+err.message;
-  }finally{
-    btn.disabled=false;
-    btn.textContent='업로드 파일 분석 시작';
+    btn.textContent='자료 불러오기';
   }
 };
